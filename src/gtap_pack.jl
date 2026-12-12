@@ -1,10 +1,7 @@
 # gtap_pack.jl
 # Pack / unpack the endogenous variable vector for the direct sparse-matrix GTAP solver.
 
-# GTAPData, GTAPSets, gtap_residuals are defined in gtap_v62.jl
-if !isdefined(Main, :GTAPSets)
-    include(joinpath(@__DIR__, "gtap_v62.jl"))
-end
+# GTAPData, GTAPSets, gtap_residuals are defined in gtap_v62.jl (included by the caller)
 #
 # Design:
 #   x_endo  – flat Float64 vector of all endogenous (non-appendix) variables

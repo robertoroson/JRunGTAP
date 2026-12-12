@@ -9,8 +9,7 @@
 #   b = -F_core(zeros(n_endog(s)), make_exog_zero(s), d, s, C)  # zero at benchmark
 #   # Apply shock to exog, recompute b, then solve: x = lu(A) \ b
 
-if !isdefined(Main, :GTAPSets); include("gtap_v62.jl"); end
-if !isdefined(Main, :CORE_EQ_NAMES); include("gtap_pack.jl"); end
+# GTAPSets, GTAPData defined in gtap_v62.jl; CORE_EQ_NAMES in gtap_pack.jl (included by caller)
 using SparseArrays
 
 # ─────────────────────────────────────────────────────────────────────────────

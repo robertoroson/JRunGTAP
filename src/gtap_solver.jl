@@ -6,7 +6,7 @@
 
 using SparseArrays, LinearAlgebra
 
-include("gtap_pack.jl")   # pack / unpack / F_core
+# gtap_pack.jl included by the module before this file
 
 # ─────────────────────────────────────────────────────────────────────────────
 # RESULT ACCESSORS

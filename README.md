@@ -35,42 +35,54 @@ Version 7 introduces several key model extensions relative to v6.2:
 
 ## Repository contents
 
-| File | Description |
+| Path | Description |
 |---|---|
-| `jrungtap.jl` / `RunGTAP.jl` | Main entry point — both are equivalent; load either one in Julia |
+| `Project.toml` | Julia package manifest (`JRunGTAP v0.1.0`; only external dep: PyCall) |
+| `RunGTAP.jl` / `jrungtap.jl` | Backward-compat shims — activate the package env and re-export via `using JRunGTAP` |
+| `templates/template.cfg` | Template experiment config file with documentation |
+| `templates/variables.txt` | Reference list of all endogenous and exogenous variables (v6.2) |
+| **`src/`** | |
+| `src/JRunGTAP.jl` | Module entry point — includes all sub-files, declares exports |
+| `src/RunGTAP_core.jl` | Solver, runners, result accessors, interactive runner |
 | **v6.2 model** | |
-| `gtap_v62.jl` | Sets, data structs, derived coefficients, equation residuals (v6.2) |
-| `gtap_pack.jl` | Pack/unpack the endogenous variable vector; `F_core` residual function |
-| `gtap_analytical.jl` | Analytical sparse Jacobian builder (`build_A_analytical`) |
-| `gtap_euler.jl` | Level-update for multi-step Euler/Gragg integration (v6.2) |
-| `load_gtapAgg3.jl` | HAR file loader for GTAPAgg3 v6.2 zip archives |
+| `src/gtap_v62.jl` | Sets, data structs, derived coefficients, equation residuals (v6.2) |
+| `src/gtap_pack.jl` | Pack/unpack the endogenous variable vector; `F_core` residual function |
+| `src/gtap_analytical.jl` | Analytical sparse Jacobian builder (`build_A_analytical`) |
+| `src/gtap_euler.jl` | Level-update for multi-step Euler/Gragg integration (v6.2) |
+| `src/load_gtapAgg3.jl` | HAR file loader for GTAPAgg3 v6.2 zip archives |
 | **v7 model** | |
-| `gtap_v7.jl` | Sets, data structs, derived coefficients, equation residuals (v7) |
-| `gtap_pack_v7.jl` | Pack/unpack for v7; `F_core_v7` residual function |
-| `gtap_analytical_v7.jl` | Cached sparsity-pattern + compressed finite-difference Jacobian builder (v7) |
-| `gtap_jacobian_analytical_v7.jl` | Direct analytical Jacobian builder for v7 (< 1 s; used by default) |
-| `gtap_euler_v7.jl` | Level-update for multi-step integration (v7) |
-| `load_gtapAgg3_v7.jl` | HAR file loader for GTAPv7 zip archives |
+| `src/gtap_v7.jl` | Sets, data structs, derived coefficients, equation residuals (v7) |
+| `src/gtap_pack_v7.jl` | Pack/unpack for v7; `F_core_v7` residual function |
+| `src/gtap_analytical_v7.jl` | Cached sparsity-pattern + compressed finite-difference Jacobian builder (v7) |
+| `src/gtap_jacobian_analytical_v7.jl` | Direct analytical Jacobian builder for v7 (< 1 s; used by default) |
+| `src/gtap_euler_v7.jl` | Level-update for multi-step integration (v7) |
+| `src/load_gtapAgg3_v7.jl` | HAR file loader for GTAPv7 zip archives |
 | **Shared** | |
-| `gtap_solver.jl` | Solution accessor (`get_variable`) |
-| `gtap_names.jl` | Name-to-index resolution; config parser (shared) |
-| `gtap_names_v7.jl` | v7-specific overloads for name resolution |
-| `har_reader.py` | Pure-Python HAR reader (called via PyCall) |
-| `template.cfg` | Template experiment config file with documentation |
-| `variables.txt` | Reference list of all endogenous and exogenous variables (v6.2) |
+| `src/gtap_solver.jl` | Solution accessor (`get_variable`) |
+| `src/gtap_names.jl` | Name-to-index resolution; config parser (shared) |
+| `src/gtap_names_v7.jl` | v7-specific overloads for name resolution |
+| `src/har_reader.py` | Pure-Python HAR reader (called via PyCall) |
 
 ---
 
 ## Requirements
 
-### Julia packages
+### Installing JRunGTAP
 
-JRunGTAP uses only **one external Julia package**. Standard-library packages (`SparseArrays`, `LinearAlgebra`, `Printf`, `Statistics`) are included with Julia and require no installation.
+JRunGTAP is a Julia package. Install it directly from GitHub:
 
 ```julia
 using Pkg
-Pkg.add("PyCall")
+Pkg.add(url = "https://github.com/robertoroson/JRunGTAP.git")
 ```
+
+Or, if you have cloned the repository and want to develop it locally:
+
+```julia
+Pkg.develop(path = "/path/to/JRunGTAP")
+```
+
+The only external dependency is `PyCall`; all other dependencies (`SparseArrays`, `LinearAlgebra`, `Printf`, `Statistics`) are Julia standard-library packages and are installed automatically.
 
 ### Python
 
@@ -105,13 +117,15 @@ GTAP data are proprietary and distributed separately by the [GTAP Center](https:
 ## Quick start
 
 ```julia
-include("RunGTAP.jl")   # or equivalently: include("jrungtap.jl")
+using JRunGTAP
 run_gtap_interactive()
 ```
 
 The interactive runner will prompt you for:
 1. The path to your GTAPAgg3 zip file.
 2. The name of an experiment (reads `<name>.cfg`, writes `<name>.csv`).
+
+> **Backward compatibility:** `include("RunGTAP.jl")` and `include("jrungtap.jl")` still work as before — they activate the package environment and load `JRunGTAP` for you.
 
 ---
 
@@ -226,7 +240,7 @@ swap   pe[UnSkLab, Francia] <-> qe[UnSkLab, Francia]
 ## Programmatic use — v7
 
 ```julia
-include("jrungtap.jl")
+using JRunGTAP
 
 # Load GTAPv7 data
 s7, d7, C7 = load_data_v7("mydata_v7.zip")
@@ -251,7 +265,7 @@ shock  tm[1,1] = 10.0
 ## Programmatic use — v6.2
 
 ```julia
-include("jrungtap.jl")
+using JRunGTAP
 
 # Load data
 s, d, C = load_data("mydata.zip")

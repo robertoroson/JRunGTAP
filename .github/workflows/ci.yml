@@ -10,19 +10,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.9"
-      - uses: julia-actions/cache@v2
-      - name: Install Python dependencies
+          version: "1.10"
+
+      - name: Set up Python and NumPy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install NumPy
         run: pip install numpy
-      - name: Instantiate and build
+
+      - name: Instantiate, build PyCall, and test
+        env:
+          PYTHON: python
         run: |
           julia --project=. -e '
             import Pkg
             Pkg.Registry.add("General")
             Pkg.instantiate()
+            ENV["PYTHON"] = "python"
             Pkg.build("PyCall")
+            Pkg.test()
           '
-      - name: Run tests
-        run: julia --project=. -e 'import Pkg; Pkg.test()'

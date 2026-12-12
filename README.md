@@ -69,14 +69,21 @@ Version 7 introduces several key model extensions relative to v6.2:
 
 ### Installing JRunGTAP
 
-JRunGTAP is a Julia package. Install it directly from GitHub:
+JRunGTAP is distributed via a custom Julia registry. Add the registry once per machine, then install as usual:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/robertoroson/JRunGTAP.git")
+Pkg.Registry.add(url = "https://github.com/robertoroson/JRunGTAPRegistry.git")
+Pkg.add("JRunGTAP")
 ```
 
-> **Note:** `Pkg.add("JRunGTAP")` will not work — the package is not registered in the Julia General registry. You must use the `url=` form above.
+The registry step is a one-time setup. After that, `Pkg.update()` will also pick up future JRunGTAP releases automatically.
+
+If you prefer to install directly from GitHub without adding the registry:
+
+```julia
+Pkg.add(url = "https://github.com/robertoroson/JRunGTAP.git")
+```
 
 Or, if you have cloned the repository and want to develop it locally:
 

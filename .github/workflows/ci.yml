@@ -16,5 +16,11 @@ jobs:
       - uses: julia-actions/cache@v2
       - name: Install Python dependencies
         run: pip install numpy
-      - uses: julia-actions/julia-buildpkg@v1
+      - name: Instantiate
+        run: |
+          julia --project=. -e '
+            import Pkg
+            Pkg.Registry.add("General")
+            Pkg.instantiate()
+          '
       - uses: julia-actions/julia-runtest@v1

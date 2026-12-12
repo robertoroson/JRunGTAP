@@ -76,6 +76,8 @@ using Pkg
 Pkg.add(url = "https://github.com/robertoroson/JRunGTAP.git")
 ```
 
+> **Note:** `Pkg.add("JRunGTAP")` will not work — the package is not registered in the Julia General registry. You must use the `url=` form above.
+
 Or, if you have cloned the repository and want to develop it locally:
 
 ```julia

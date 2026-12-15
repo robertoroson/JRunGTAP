@@ -311,6 +311,7 @@ function _euler_solve_v7(shocks, swaps, steps, d0::GTAPDataV7, s::GTAPSetsV7, C0
     x_level = ones(n)
     d_cur   = d0;  C_cur = C0
     scalars = (:pfactwld, :walraslack)
+    lu_fact = nothing
 
     for step in 1:steps
         print("\r  step $step/$steps…")
@@ -326,11 +327,15 @@ function _euler_solve_v7(shocks, swaps, steps, d0::GTAPDataV7, s::GTAPSetsV7, C0
 
         A_cur = build_A_v7_analytical(d_cur, s, C_cur)
         b_cur = -F_core_v7(zeros(n), exog, d_cur, s, C_cur)
-        # Drop the last row (E_walras) — it's Walras' law redundancy in the square system
         if size(A_cur, 1) > n; A_cur = A_cur[1:n, :]; b_cur = b_cur[1:n]; end
         A_eff, b_eff, _, _ = apply_swaps_v7(A_cur, b_cur, swaps, d_cur, s, C_cur;
                                              fix_scale=1.0/steps, verbose=false)
-        dx = lu(A_eff) \ b_eff
+        if step == 1
+            lu_fact = lu(A_eff)
+            dx = lu_fact \ b_eff
+        else
+            dx = _refine_solve(lu_fact, A_eff, b_eff)
+        end
 
         x_level .*= (1 .+ dx ./ 100)
         d_cur = update_data_euler_v7(d_cur, unpack_endo_v7(dx, make_exog_zero_v7(s), s), s)
@@ -360,6 +365,7 @@ function _gragg_pass_v7(shocks, swaps, np::Int, d0::GTAPDataV7, s::GTAPSetsV7, C
         NamedTuple(k => (k in scalars ? ed[k][1] : ed[k]) for k in keys(make_exog_zero_v7(s)))
     end
 
+    lu_fact = nothing
     for step in 1:np
         quiet || print("\r  step $step/$np…")
         exog_sub = _make_exog_sub()
@@ -369,7 +375,12 @@ function _gragg_pass_v7(shocks, swaps, np::Int, d0::GTAPDataV7, s::GTAPSetsV7, C
         if size(A_cur,1) > n; A_cur = A_cur[1:n,:]; b1 = b1[1:n]; end
         A1, b1e, _, _ = apply_swaps_v7(A_cur, b1, swaps, d_cur, s, C_cur;
                                         fix_scale=1.0/np, verbose=false)
-        k1 = lu(A1) \ b1e
+        if step == 1
+            lu_fact = lu(A1)
+            k1 = lu_fact \ b1e
+        else
+            k1 = _refine_solve(lu_fact, A1, b1e)
+        end
 
         dx_half = unpack_endo_v7(k1 ./ 2, make_exog_zero_v7(s), s)
         d_mid   = update_data_euler_v7(d_cur, dx_half, s)
@@ -380,7 +391,7 @@ function _gragg_pass_v7(shocks, swaps, np::Int, d0::GTAPDataV7, s::GTAPSetsV7, C
         if size(A_mid,1) > n; A_mid = A_mid[1:n,:]; b2 = b2[1:n]; end
         A2, b2e, _, _ = apply_swaps_v7(A_mid, b2, swaps, d_mid, s, C_mid;
                                         fix_scale=1.0/np, verbose=false)
-        k2 = lu(A2) \ b2e
+        k2 = _refine_solve(lu_fact, A_mid, b2e)
 
         x_level .*= (1 .+ k2 ./ 100)
         dx_full  = unpack_endo_v7(k2, make_exog_zero_v7(s), s)
@@ -648,17 +659,26 @@ function _johansen_solve(A, b)
     lu(A) \ b
 end
 
+# One step of iterative refinement using a stale LU factorization as preconditioner.
+# Solves A*x ≈ b at cost of 2 triangular solves + 1 sparse matvec, instead of a
+# full re-factorization. Accuracy is O(||A - A0|| / ||A0||) better than the frozen
+# Jacobian alone, which is sufficient when sub-steps are small.
+function _refine_solve(lu_fact, A::SparseMatrixCSC, b::AbstractVector)
+    x0 = lu_fact \ b
+    x0 + (lu_fact \ (b - A * x0))
+end
+
 function _euler_solve(shocks, swaps, steps, d0::GTAPData, s::GTAPSets, C0)
     n       = n_endog(s)
-    x_level = ones(n)       # product accumulator; final result = 100*(x_level - 1)
+    x_level = ones(n)
     d_cur   = d0
     C_cur   = C0
     scalars = (:pfactwld, :walraslack)
+    lu_fact = nothing
 
     for step in 1:steps
         print("\r  step $step/$steps…")
 
-        # Sub-step exogenous bundle: apply 1/steps fraction of each shock
         exog_dict = Dict(k => copy(float.(v isa Number ? [float(v)] : float.(v)))
                          for (k, v) in pairs(make_exog_zero(s)))
         for (key, val) in shocks
@@ -670,21 +690,18 @@ function _euler_solve(shocks, swaps, steps, d0::GTAPData, s::GTAPSets, C0)
         exog = NamedTuple(k => (k in scalars ? exog_dict[k][1] : exog_dict[k])
                           for k in keys(make_exog_zero(s)))
 
-        # Rebuild Jacobian and RHS at current benchmark
         A_cur = build_A_analytical(d_cur, s, C_cur)
         b_cur = -F_core(zeros(n), exog, d_cur, s, C_cur)
-
-        # Apply closure swaps (fix_at scaled to 1/steps per sub-step)
         A_eff, b_eff, _, _ = apply_swaps(A_cur, b_cur, swaps, d_cur, s, C_cur;
                                           fix_scale=1.0/steps, verbose=false)
+        if step == 1
+            lu_fact = lu(A_eff)
+            dx = lu_fact \ b_eff
+        else
+            dx = _refine_solve(lu_fact, A_eff, b_eff)
+        end
 
-        # Sub-step solution
-        dx = lu(A_eff) \ b_eff
-
-        # Accumulate via product rule (exact for multiplicative changes)
         x_level .*= (1 .+ dx ./ 100)
-
-        # Update benchmark data for next sub-step
         d_cur = update_data_euler(d_cur, dx, s)
         C_cur = compute_derived(d_cur, s)
     end
@@ -718,6 +735,7 @@ function _gragg_pass(shocks, swaps, np::Int, d0::GTAPData, s::GTAPSets, C0;
         NamedTuple(k => (k in scalars ? ed[k][1] : ed[k]) for k in keys(make_exog_zero(s)))
     end
 
+    lu_fact = nothing
     for step in 1:np
         quiet || print("\r  step $step/$np…")
         exog_sub = _make_exog_sub()
@@ -726,7 +744,12 @@ function _gragg_pass(shocks, swaps, np::Int, d0::GTAPData, s::GTAPSets, C0;
         b1    = -F_core(zeros(n), exog_sub, d_cur, s, C_cur)
         A1, b1e, _, _ = apply_swaps(A_cur, b1, swaps, d_cur, s, C_cur;
                                      fix_scale=1.0/np, verbose=false)
-        k1 = lu(A1) \ b1e
+        if step == 1
+            lu_fact = lu(A1)
+            k1 = lu_fact \ b1e
+        else
+            k1 = _refine_solve(lu_fact, A1, b1e)
+        end
 
         d_mid = update_data_euler(d_cur, k1 ./ 2, s)
         C_mid = compute_derived(d_mid, s)
@@ -735,7 +758,7 @@ function _gragg_pass(shocks, swaps, np::Int, d0::GTAPData, s::GTAPSets, C0;
         b2    = -F_core(zeros(n), exog_sub, d_mid, s, C_mid)
         A2, b2e, _, _ = apply_swaps(A_mid, b2, swaps, d_mid, s, C_mid;
                                      fix_scale=1.0/np, verbose=false)
-        k2 = lu(A2) \ b2e
+        k2 = _refine_solve(lu_fact, A_mid, b2e)
 
         x_level .*= (1 .+ k2 ./ 100)
         d_cur = update_data_euler(d_cur, k1, s)
